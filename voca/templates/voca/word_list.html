@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>나만의 영단어장</title>
+    <style>
+        /* 기본 불릿 제거해서 ● 한 개만 보이도록 */
+        ul.word-list {
+            list-style: none;
+            padding-left: 0;
+        }
+        ul.word-list > li {
+            margin-bottom: 4px;
+        }
+    </style>
+</head>
+<body>
+    <nav style="display:flex; gap:12px; align-items:center;">
+        <strong>내 단어장</strong>
+        {% if request.user.is_staff %}
+            <a href="{% url 'voca:byungjun' %}">[병준] 관리</a>
+        {% endif %}
+        <span style="margin-left:auto;">
+            {{ request.user.username }} |
+            <form method="post" action="{% url 'logout' %}" style="display:inline;">
+                {% csrf_token %}
+                <button type="submit">로그아웃</button>
+            </form>
+        </span>
+    </nav>
+
+    <h1>🔥 내 단어장 (TOEIC 정복!)</h1>
+
+    <form method="POST" action="">
+        {% csrf_token %} {{ form.as_p }}  <button type="submit">단어 추가하기</button>
+    </form>
+    <hr>
+    <ul class="word-list">
+        {% for word in words %}
+            <li class="word-item"
+                data-word-id="{{ word.id }}"
+                data-edit-url="{% url 'voca:edit_word' word.id %}"
+                data-delete-url="{% url 'voca:delete_word' word.id %}"
+                data-english="{{ word.english_word }}"
+                data-meanings="{% for m in word.meanings.all %}{{ m.text }}{% if not forloop.last %}; {% endif %}{% empty %}{{ word.korean_meaning }}{% endfor %}"
+            >
+                <form action="{% url 'voca:delete_word' word.id %}" method="POST" class="delete-form" style="display:inline;">
+                    {% csrf_token %}
+                    <button type="submit" class="delete-dot" style="cursor:pointer; margin-right:4px; border:none; background:none; padding:0; color:red;">
+                        X
+                    </button>
+                </form>
+                <span class="editable-english">{{ word.english_word }}</span>
+                :
+                <span class="editable-meanings">
+                    {% for m in word.meanings.all %}
+                        <span>{{ m.text }}</span>{% if not forloop.last %}, {% endif %}
+                    {% empty %}
+                        <span>{{ word.korean_meaning }}</span>
+                    {% endfor %}
+                </span>
+
+                <form action="{% url 'voca:toggle_memorized' word.id %}" method="POST" style="display: inline;">
+                    {% csrf_token %}
+                    {% if word.is_memorized %}
+                        <button type="submit" style="background-color: lightgreen;">✅ 암기 완료</button>
+                    {% else %}
+                        <button type="submit">🏃‍♂️ 암기 중</button>
+                    {% endif %}
+                </form>
+            </li>
+        {% empty %}
+            <li>아직 등록된 단어가 없습니다. 위에서 단어를 추가해 주세요!</li>
+        {% endfor %}
+    </ul>
+
+    <script>
+        (function () {
+            const items = document.querySelectorAll('.word-item');
+            const csrfInput = document.querySelector('input[name=csrfmiddlewaretoken]');
+            const csrftoken = csrfInput ? csrfInput.value : '';
+
+            function post(url, data) {
+                return fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                        'X-CSRFToken': csrftoken,
+                    },
+                    body: new URLSearchParams(data).toString(),
+                });
+            }
+
+            items.forEach(function (li) {
+                const editableEnglish = li.querySelector('.editable-english');
+                const editableMeanings = li.querySelector('.editable-meanings');
+                const editUrl = li.dataset.editUrl;
+
+                function makeInlineEditable(span, field) {
+                    span.addEventListener('click', function (e) {
+                        // 수정 클릭은 삭제(li 클릭)로 번지지 않도록
+                        e.stopPropagation();
+                        const currentEnglish = li.dataset.english || '';
+                        const currentMeanings = li.dataset.meanings || '';
+                        const initialValue = field === 'english' ? currentEnglish : currentMeanings;
+
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.value = initialValue;
+                        input.style.minWidth = '120px';
+
+                        span.innerHTML = '';
+                        span.appendChild(input);
+                        input.focus();
+                        input.select();
+
+                        let committed = false;
+
+                        function commit() {
+                            if (committed) return;
+                            committed = true;
+                            const newValue = input.value.trim();
+                            let newEnglish = currentEnglish;
+                            let newMeanings = currentMeanings;
+                            if (field === 'english') {
+                                newEnglish = newValue;
+                            } else {
+                                newMeanings = newValue;
+                            }
+
+                            post(editUrl, {
+                                english_word: newEnglish,
+                                meanings: newMeanings,
+                            }).then(function (res) {
+                                if (res.ok) {
+                                    window.location.reload();
+                                } else {
+                                    // 실패 시 원래 텍스트 복구
+                                    span.textContent = initialValue;
+                                }
+                            }).catch(function () {
+                                span.textContent = initialValue;
+                            });
+                        }
+
+                        input.addEventListener('keydown', function (e) {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                commit();
+                            } else if (e.key === 'Escape') {
+                                committed = true;
+                                span.textContent = initialValue;
+                                input.blur();
+                            }
+                        });
+
+                        input.addEventListener('blur', function () {
+                            commit();
+                        });
+                    });
+                }
+
+                makeInlineEditable(editableEnglish, 'english');
+                makeInlineEditable(editableMeanings, 'meanings');
+            });
+        })();
+    </script>
+</body>
+</html>

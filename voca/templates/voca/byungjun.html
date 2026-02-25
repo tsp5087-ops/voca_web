@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>[병준] 단어장 관리</title>
+</head>
+<body>
+  <nav style="display:flex; gap:12px; align-items:center;">
+    <a href="{% url 'voca:word_list' %}">내 단어장</a>
+    <strong>[병준] 관리</strong>
+    <span style="margin-left:auto;">
+      {{ request.user.username }} |
+      <form method="post" action="{% url 'logout' %}" style="display:inline;">
+        {% csrf_token %}
+        <button type="submit">로그아웃</button>
+      </form>
+    </span>
+  </nav>
+
+  <h1>[병준] 단어장 관리</h1>
+  <p>스태프(관리자)만 접근 가능합니다.</p>
+  <hr />
+
+  {% for u, words in user_word_groups %}
+    <section style="margin-bottom: 24px;">
+      <h2 style="margin-bottom: 8px;">{{ u.username }}</h2>
+      <ul>
+        {% for w in words %}
+          <li>
+            <strong>{{ w.english_word }}</strong> :
+            {% for m in w.meanings.all %}
+              <span>{{ m.text }}</span>{% if not forloop.last %}, {% endif %}
+            {% empty %}
+              <span>{{ w.korean_meaning }}</span>
+            {% endfor %}
+            {% if w.is_memorized %}<span>(암기 완료)</span>{% else %}<span>(암기 중)</span>{% endif %}
+          </li>
+        {% empty %}
+          <li>등록된 단어가 없습니다.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endfor %}
+</body>
+</html>
